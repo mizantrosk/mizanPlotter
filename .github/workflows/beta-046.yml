@@ -1,0 +1,38 @@
+name: Publish 0.4.6 beta 1
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/beta-046.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: mizantrosk/mizanPlotter
+      REV: 5a20504b5c5f3497f1acd16dda25c149e9091ab6
+    steps:
+      - name: Package and publish pinned beta
+        run: |
+          gh api "repos/$GH_REPO/zipball/$REV" > source.zip
+          unzip -q source.zip -d source
+          cd source/*/
+          python3 -m compileall -q .
+          zip -q ../../mizanPlotter-0.4.6-beta.1-Windows.zip *.cmd README.md demo.json en.json language.py mizanPlotter.py simulation.py usb.py
+          zip -q ../../mizanPlotter-0.4.6-beta.1-Update.zip Start.cmd demo.json en.json language.py mizanPlotter.py simulation.py usb.py
+          cd ../..
+          cat > notes.md <<'END'
+          Первая публичная бета **mizanPlotter - Write Easy** для Windows. Интерфейс на русском и английском, разметка тетрадей А5, симуляция, очередь разворотов и письмо через USB.
+
+          * **Windows.zip** — распакуйте в отдельную папку. Нужен Python 3.10+ с Tkinter. Запустите Start.cmd. Для USB используйте InstallUSB.cmd.
+          * **Update.zip** — закройте 0.4.5 и распакуйте поверх программы с заменой файлов. Запускайте через Start.cmd.
+
+          Проверьте направления и подъём ручки до письма. Экспорт G-code не учитывает переназначение осей USB.
+
+          **English** — Windows beta, Python 3.10+ with Tkinter required. Extract Windows.zip and run Start.cmd. Update.zip is for existing 0.4.5 installs. Verify pen lift and axes before writing. USB axis mapping does not apply to G-code exports.
+
+          [mizantrosk (Tom Vyzov)](https://t.me/mizantrosk)
+          END
+          gh release create v0.4.6-beta.1 mizanPlotter-*.zip --target "$REV" --prerelease --latest=false --title "mizanPlotter - Write Easy 0.4.6 Beta 1" --notes-file notes.md
