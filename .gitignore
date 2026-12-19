@@ -1,0 +1,16 @@
+__pycache__/
+*.pyc
+.venv/
+*.gfont
+*.gcode
+*.tplot
+*.zip
+*.json
+!demo.json
+!en.json
+*.txt
+progress/
+.env*
+*.pdf
+*.docx
+*.rtf
