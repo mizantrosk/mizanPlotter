@@ -19,6 +19,26 @@ class PasteTest(TestCase):
         if self.a.save_timer:self.r.after_cancel(self.a.save_timer)
         self.r.destroy()
     def value(self):return self.w.get('1.0','end-1c')
+    def test_profiles(self):
+        import mizanPlotter as tp
+        a=self.a
+        a.mode.set(tp.DISPLAY[tp.MODES[0]])
+        a.rotation.set("90")
+        a.vars["max_x"].set("210")
+        a.vars["max_y"].set("148")
+        a.mode.set(tp.DISPLAY[tp.MODES[1]])
+        a.rotation.set("0")
+        a.vars["max_x"].set("296")
+        a.vars["max_y"].set("210")
+        a.read_settings()
+        a.persist()
+        data=tp.json.loads(tp.PROFILE.read_text("utf8"))
+        self.assertEqual(data["presets"]["True"],["90","210","148"])
+        a.mode.set(tp.DISPLAY[tp.MODES[0]])
+        self.assertEqual(a.vars["max_y"].get(),"148")
+        a.mode.set(tp.DISPLAY[tp.MODES[1]])
+        self.assertEqual(a.vars["max_x"].get(),"296")
+        self.assertEqual(a.rotation.get(),"0")
     def test_paste(self):
         with patch.object(self.r,'clipboard_get',return_value='Привет\r\nмир'):
             self.a.paste_btn.invoke();self.r.update()

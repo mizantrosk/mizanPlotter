@@ -6,6 +6,12 @@ Turn plain text and documents into pen strokes for a GRBL-compatible handwriting
 
 **Автор / Author** — mizantrosk (Tom Vyzov) · [Telegram @mizantrosk](https://t.me/mizantrosk)
 
+## 0.4.7
+
+После задания нуля и двух коротких проб можно выбрать «Писать без обхода». Для новой укладки сначала проверьте границы. При закрытии сохраняются настройки страницы и почерк, после подключения — порт и быстрый режим. Поворот и ход сохраняются отдельно для листа и разворота. Не вводите ход больше физически доступного.
+
+After zeroing and confirming both short jogs, choose Write without dry run for familiar layouts. Check bounds after changes. Single sheets and spreads remember rotation and travel separately. Confirm the actual available travel at each origin.
+
 ## Быстрый старт
 
 1. Распакуйте архив в доступную для записи папку. Нужен Python 3.10+ с Tkinter.

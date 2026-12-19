@@ -14,4 +14,24 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install pyserial==3.5
-      - run: python -X utf8 -m unittest discover -v
+      - shell: bash
+        run: |
+          python -X utf8 - <<'PY'
+          import unittest, tkinter.messagebox as dialogs
+          def unexpected(*args,**kwargs):
+              raise AssertionError(args)
+          dialogs.showerror=unexpected
+          result=unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.discover('.'))
+          raise SystemExit(not result.wasSuccessful())
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mizanPlotter-0.4.7-Update
+          path: |
+            Start.cmd
+            demo.json
+            en.json
+            language.py
+            mizanPlotter.py
+            simulation.py
+            usb.py
