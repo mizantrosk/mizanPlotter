@@ -1,5 +1,5 @@
 from language import EN,tr
-import time,threading,queue,re
+import json,time,threading,queue,re
 import tkinter as tk
 from tkinter import ttk,messagebox
 from pathlib import Path
@@ -149,6 +149,20 @@ def remaining_code(lines,marks,done):
     start=next(i+1 for i,n in marks.items() if n==done)
     return lines[:4]+lines[start:],{i-start+4:n for i,n in marks.items() if i>=start}
 
+def usb_options():
+    try:
+        opts=json.loads(AXES.with_suffix(".json").read_text("utf8"))
+        if isinstance(opts,dict):return opts
+    except (OSError,ValueError,TypeError):pass
+    return {}
+
+def save_options(port,fast,pair=None):
+    path=AXES.with_suffix(".json")
+    temp=path.with_suffix(".tmp")
+    if pair:mapped(0,0,pair)
+    temp.write_text(json.dumps(dict(port=port,fast=fast,axes=pair)),"utf8")
+    temp.replace(path)
+
 def control(parent,code,points,title,marks=None,save=None,refresh=None):
     try:
         import serial
@@ -160,11 +174,12 @@ def control(parent,code,points,title,marks=None,save=None,refresh=None):
     box=ttk.Frame(win,padding=16);box.pack(fill="both",expand=True)
     ttk.Label(box,text=title,font=("Segoe UI",11,"bold"),wraplength=485).pack(anchor="w")
     ttk.Label(box,text=tr("Закрой KDraw. Установи ручку над красной точкой всего разворота.\nПроверь, что Z0 поднимает ручку, а Z4 опускает её.\nПроба обходит границы текста и возвращается к нулю."),wraplength=460).pack(pady=8,anchor="w")
-    sel=ttk.Combobox(box,values=ports); sel.set("COM3" if "COM3" in ports else (ports[0] if ports else "COM3"));sel.pack(fill="x")
+    prefs=usb_options()
+    sel=ttk.Combobox(box,values=ports); sel.set(prefs["port"] if prefs.get("port") in ports else "COM3" if "COM3" in ports else (ports[0] if ports else "COM3"));sel.pack(fill="x")
     status=tk.StringVar(value=tr("Отключено • 115200"))
     log=ttk.Label(box,textvariable=status,wraplength=440);log.pack(pady=10)
     q=queue.Queue(); state=dict(link=None,busy=False,phase=0)
-    fast=tk.BooleanVar(value=False)
+    fast=tk.BooleanVar(value=prefs.get("fast") is True)
     opts=ttk.Frame(box);opts.pack(fill="x")
     boost=ttk.Checkbutton(opts,text=tr("Быстрый USB · пакеты до 96 байт"),variable=fast)
     boost.pack(side="left")
@@ -180,7 +195,7 @@ def control(parent,code,points,title,marks=None,save=None,refresh=None):
     checked=set()
     axes=[tk.StringVar(value=v) for v in ("X+","Y-")]
     try:
-        pair=AXES.read_text("ascii").split()
+        pair=prefs.get("axes") or AXES.read_text("ascii").split()
         mapped(0,0,pair)
         for var,v in zip(axes,pair):var.set(v)
     except (OSError,ValueError):pass
@@ -190,6 +205,8 @@ def control(parent,code,points,title,marks=None,save=None,refresh=None):
         checked.clear()
         for i,b in enumerate(tests):b.configure(text=(tr("Вправо"),tr("Вниз"))[i]+tr(" 3 мм"))
         enable()
+    def direct():
+        return not state["busy"] and state["phase"]==2 and checked=={0,1}
     def enable():
         for i,b in enumerate(buttons): b.configure(state="normal" if not state["busy"] and state["phase"]==i and (i!=2 or len(checked)==2) else "disabled")
         for group,phase,mode in [(tests,2,"normal"),(combos,2,"readonly"),(jogs,1,"normal")]:
@@ -200,6 +217,8 @@ def control(parent,code,points,title,marks=None,save=None,refresh=None):
         if not state["busy"]:
             pause.configure(text=tr("Строка завершена") if state.get("paused") else tr("Письмо завершено") if state["phase"]==4 else tr("Остановиться после строки"))
         buttons[3].configure(text=tr("Продолжить со следующей строки") if state.get("paused") else tr("4. Написать выбранный разворот"))
+        if direct():
+            buttons[3].configure(state="normal",text="Write without dry run" if EN else "Писать без обхода")
         pause.configure(state="normal" if state["busy"] and state["phase"]==3 else "disabled")
         sel.configure(state="disabled" if state["busy"] or state["phase"] else "normal")
     def work(phase,port,pair,extra=None):
@@ -244,21 +263,26 @@ def control(parent,code,points,title,marks=None,save=None,refresh=None):
                 info+=tr(". Проверь положение и задай ноль заново.") if ok else tr(". Сброс не подтверждён. Проверь устройство и питание.")
             q.put(("error",info))
     def start(i):
-        if state["busy"] or state["phase"]!=i:return
+        skip=i==3 and direct()
+        if not skip and (state["busy"] or state["phase"]!=i):return
         if i==2 and len(checked)!=2:return
-        if i and not messagebox.askokcancel(tr("Подтверждение"),["",tr("Задать текущий ноль XY и поднять ручку до Z0? Проверь калибровку Z."),tr("Ручка поднята и путь свободен? Начать обход?"),tr("Положение тетради и ручки не менялось, питание и связь не прерывались? Продолжить без перенастройки нуля?") if state.get("paused") else tr("Проба совпала с тетрадью и ручка вернулась к нулю? Начать письмо?")][i],parent=win): return
+        if skip:
+            prompt="Write WITHOUT dry run? Check origin, pen lift, paper and clear path." if EN else "Писать БЕЗ обхода? Проверь ноль, подъём ручки, положение тетради и свободный ход."
+            if not messagebox.askyesno("USB",prompt,parent=win,default="no"):return
+        elif i and not messagebox.askokcancel(tr("Подтверждение"),["",tr("Задать текущий ноль XY и поднять ручку до Z0? Проверь калибровку Z."),tr("Ручка поднята и путь свободен? Начать обход?"),tr("Положение тетради и ручки не менялось, питание и связь не прерывались? Продолжить без перенастройки нуля?") if state.get("paused") else tr("Проба совпала с тетрадью и ручка вернулась к нулю? Начать письмо?")][i],parent=win): return
         if i==1:reset_tests()
         if i==3:
-            try:AXES.write_text(" ".join(pair_now()),"ascii")
+            try:save_options(sel.get(),fast.get(),pair_now())
             except OSError as e:return messagebox.showerror(tr("Оси"),str(e),parent=win)
         if i==3:
+            state["phase"]=3
             state["link"].finish_row.clear()
             state["paused"]=False
         state["fast"]=fast.get()
         state["writing"]=i==3
         state["busy"]=True;enable();status.set(tr("Ожидание контроллера…"))
         threading.Thread(target=work,args=(i,sel.get(),pair_now()),daemon=True).start()
-    for i,name in enumerate([tr("1. Подключить USB"),tr("2. Задать ноль XY и поднять ручку"),tr("3. Проверить границы без письма"),tr("4. Написать выбранный разворот")]):
+    for i,name in enumerate([tr("1. Подключить USB"),tr("2. Задать ноль XY и поднять ручку"),("3. Optional dry run" if EN else "3. Проверить границы (по желанию)"),tr("4. Написать выбранный разворот")]):
         b=ttk.Button(box,text=name,command=lambda i=i:start(i));b.pack(fill="x",pady=3);buttons.append(b)
     def move(idx):
         phase=state["phase"]
@@ -311,6 +335,9 @@ def control(parent,code,points,title,marks=None,save=None,refresh=None):
             if state["phase"]>0: stop()
             return
         if state["link"]: state["link"].close()
+        if state["phase"]>0:
+            try:save_options(sel.get(),fast.get(),pair_now() if checked=={0,1} else prefs.get("axes"))
+            except (OSError,TypeError,ValueError) as exc:messagebox.showerror("USB",str(exc),parent=win)
         win.destroy()
         if refresh:refresh()
     back=ttk.Button(box,text=tr("Закрыть USB и вернуться к разметке"),command=close)

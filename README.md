@@ -1,6 +1,6 @@
 # mizanPlotter - Write Easy
 
-**Windows · Python 3.10+ · Русский / English · 0.4.6**
+**Windows · Python 3.10+ · Русский / English · 0.4.7**
 
 Turn plain text and documents into pen strokes for a GRBL-compatible handwriting plotter. Arrange notes on squared A5 pages or notebook spreads, simulate the path and resume USB jobs by row.
 

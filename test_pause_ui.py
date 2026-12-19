@@ -4,6 +4,10 @@ from unittest.mock import patch
 from test_spread import Mock
 class PauseUI(unittest.TestCase):
     def test_resume(self):
+        self.exercise(False)
+    def test_direct(self):
+        self.exercise(True)
+    def exercise(self,direct):
         root=usb.tk.Tk()
         root.withdraw()
         self.addCleanup(root.destroy)
@@ -33,6 +37,8 @@ class PauseUI(unittest.TestCase):
                 if data.startswith(b"G0 X11"):time.sleep(.35)
                 return orig(data)
             port.write=write
-            for key in ["1.","2.","Вправо","Вниз","3.","4.","Остановиться","Продолжить","Закрыть USB"]:click(key)
+            for key in ["1.","2.","Вправо","Вниз",*(["Писать без обхода"] if direct else ["3.","4."]),"Остановиться","Продолжить","Закрыть USB"]:click(key)
+            self.assertEqual(any(b"F1200" in data for data in port.log),not direct)
+            self.assertEqual(usb.usb_options()["port"],"COM3")
             self.assertEqual(saved,[1,2])
             self.assertEqual(sum(b.startswith(b"G0 X11") for b in port.log),1)

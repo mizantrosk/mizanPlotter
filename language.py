@@ -40,7 +40,7 @@ def about(root):
     box=ttk.Frame(w,padding=24)
     box.pack()
     ttk.Label(box,text="mizanPlotter - Write Easy",font=("Segoe UI",18,"bold")).pack()
-    ttk.Label(box,text="0.4.6   ·   © 2026 mizantrosk (Tom Vyzov)").pack(pady=8)
+    ttk.Label(box,text="0.4.7   ·   © 2026 mizantrosk (Tom Vyzov)").pack(pady=8)
     ttk.Button(box,text="Telegram · @mizantrosk ↗",command=lambda:webbrowser.open("https://t.me/mizantrosk")).pack(fill="x")
     ttk.Label(box,text="Python · Tkinter · Windows Batch · G-code",foreground="#53647a").pack(pady=(16,2))
     ttk.Label(box,text="Developed with ChatGPT" if EN else "Программа написана с помощью ChatGPT",foreground="#53647a").pack()

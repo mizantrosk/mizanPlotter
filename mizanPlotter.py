@@ -1,4 +1,4 @@
-"""mizanPlotter 0.4.6: local notebook layout and G-code export."""
+"""mizanPlotter 0.4.7: local notebook layout and G-code export."""
 from __future__ import annotations
 from language import EN,tr,choose,about
 import json, math, re, statistics, struct, zipfile
@@ -396,7 +396,8 @@ DISPLAY=dict(zip(MODES,["Single page","Full spread","Start right","Start left","
 class App:
     def __init__(self,root):
         self.rev=0; self.save_timer=None; self.resize_timer=None; self.running=False; self.changed=False
-        self.root=root; root.title(tr("mizanPlotter - Write Easy 0.4.6")); root.geometry("1160x760"); root.minsize(890,600)
+        self.root=root; root.title(tr("mizanPlotter - Write Easy 0.4.7")); root.geometry("1160x760"); root.minsize(890,600)
+        p={}
         self.s=Settings(); self.font=None; self.fontpath=""; self.pages=[]; self.queue=[]; self.i=0; self.ready=False
         try:
             p=json.loads(PROFILE.read_text(encoding="utf8")); candidate=Settings(**p["settings"]); valid(candidate); self.s=candidate; self.fontpath=p.get("font","")
@@ -404,6 +405,10 @@ class App:
         self.first=tk.StringVar(value="1"); self.last=tk.StringVar(value="")
         self.skip=tk.StringVar(value=str(self.s.skip))
         self.resume=0
+        if not isinstance(p,dict):p={}
+        self.presets=p.get("presets",{})
+        if not isinstance(self.presets,dict):self.presets={}
+        self.single=self.s.mode==MODES[0]
         menu=tk.Menu(root)
         file=tk.Menu(menu,tearoff=False);menu.add_cascade(label=tr("Документ"),menu=file)
         for label,action in [(tr("Открыть текст…"),self.open_doc),(tr("Добавить документ в конец…"),lambda:self.open_doc(True)),(tr("Сохранить TXT…"),self.save_txt),(tr("Открыть проект…"),self.load_project),(tr("Сохранить проект…"),self.save_project),(tr("Экспорт всех разворотов в ZIP…"),self.export_all)]:
@@ -463,6 +468,7 @@ class App:
         row=ttk.Frame(left); row.pack(fill="x")
         ttk.Combobox(row,textvariable=self.mode,values=list(DISPLAY.values()),state="readonly",width=18).pack(side="left",fill="x",expand=True)
         ttk.Combobox(row,textvariable=self.rotation,values=["0","90","180","270"],state="readonly",width=5).pack(side="right")
+        self.mode.trace_add("write",self.swap_sheet)
         self.mode.trace_add("write",self.invalidate); self.rotation.trace_add("write",self.invalidate)
         ttk.Button(left,text=tr("Сохранить профиль"),command=self.save_profile).pack(fill="x",pady=4)
         toolbar=ttk.Frame(right); toolbar.pack(fill="x")
@@ -500,6 +506,10 @@ class App:
             try:
                 content=DRAFT.read_text(encoding="utf8")
                 if content:
+                    import hashlib
+                    span=p.get("range")
+                    if p.get("draft_key")==hashlib.sha256(content.encode()).hexdigest() and isinstance(span,list) and len(span)==3 and type(span[2]) is int:
+                        self.first.set(span[0]);self.last.set(span[1]);self.resume=max(0,span[2])
                     self.text.insert("1.0",content)
                     self.text.edit_reset()
                     self.text.edit_modified(False)
@@ -533,6 +543,11 @@ class App:
         self.dirty()
         if self.save_timer:self.root.after_cancel(self.save_timer)
         if not self.save_draft() and not messagebox.askyesno(tr("Черновик"),tr("Не удалось сохранить текст. Закрыть без сохранения?")):return
+        try:
+            self.read_settings()
+            self.persist()
+        except Exception as exc:
+            if not messagebox.askyesno("Settings" if EN else "Настройки",str(exc)+("\nClose without saving settings?" if EN else "\nЗакрыть без сохранения настроек?")):return
         self.root.destroy()
     def invalidate(self,*_):
         self.rev+=1
@@ -611,8 +626,20 @@ class App:
                 if self.i>0 and self.ready: return
                 self.quick("Начать слева" if side==0 else "Начать справа")
                 return
+    def swap_sheet(self,*args):
+        single=self.mode.get()==DISPLAY[MODES[0]]
+        if self.single==single:return
+        self.presets[str(self.single)]=[self.rotation.get(),self.vars["max_x"].get(),self.vars["max_y"].get()]
+        self.single=single
+        saved=self.presets.get(str(single))
+        if isinstance(saved,list) and len(saved)==3 and saved[0] in ("0","90","180","270"):
+            self.rotation.set(saved[0])
+            self.vars["max_x"].set(saved[1])
+            self.vars["max_y"].set(saved[2])
     def persist(self):
-        atomic(PROFILE,json.dumps({"settings":asdict(self.s),"font":self.fontpath},ensure_ascii=False,indent=2),encoding="utf8")
+        import hashlib
+        digest=hashlib.sha256(self.text.get("1.0","end-1c").encode()).hexdigest()
+        atomic(PROFILE,json.dumps({"settings":asdict(self.s),"font":self.fontpath,"presets":self.presets,"draft_key":digest,"range":[self.first.get(),self.last.get(),self.i if self.ready else self.resume]},ensure_ascii=False,indent=2),encoding="utf8")
     def demo(self):
         try:
             from simulation import Playback,Simulator
@@ -718,7 +745,7 @@ class App:
         candidate.skip=int(self.skip.get() or 0); candidate.mode=MODES[list(DISPLAY.values()).index(self.mode.get())]; candidate.rotation=int(self.rotation.get()); valid(candidate); self.s=candidate
     def save_profile(self):
         try:
-            self.read_settings(); atomic(PROFILE,json.dumps({"settings":asdict(self.s),"font":self.fontpath},ensure_ascii=False,indent=2),encoding="utf8"); self.status.configure(text=tr("Профиль сохранён."))
+            self.read_settings(); self.persist(); self.status.configure(text=tr("Профиль сохранён."))
         except Exception as e: messagebox.showerror(tr("Ошибка"),str(e))
     def set_font(self,p):
         self.font=Font(font_from_file(p)); self.fontpath=str(p)
@@ -772,7 +799,10 @@ class App:
             if obj["version"]!=1 or not isinstance(obj["text"],str) or not isinstance(obj["font"],str) or type(obj["index"])!=int:raise ValueError(tr("Повреждён проект"))
             first=int(obj["first"]);last=int(obj["last"]) if obj["last"] else ""
             if self.text.get("1.0","end-1c").strip() and not messagebox.askyesno(tr("Проект"),tr("Заменить текущий текст и настройки?")):return
-            candidate.max_x=self.s.max_x;candidate.max_y=self.s.max_y
+            self.mode.set(DISPLAY[candidate.mode])
+            candidate.max_x=float(self.vars["max_x"].get().replace(",","."))
+            candidate.max_y=float(self.vars["max_y"].get().replace(",","."))
+            valid(candidate)
             self.s=candidate
             for key,v in self.vars.items():v.set(str(getattr(candidate,key)))
             self.skip.set(str(candidate.skip));self.mode.set(DISPLAY[candidate.mode]);self.rotation.set(str(candidate.rotation))
