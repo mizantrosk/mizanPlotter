@@ -800,8 +800,8 @@ class App:
             first=int(obj["first"]);last=int(obj["last"]) if obj["last"] else ""
             if self.text.get("1.0","end-1c").strip() and not messagebox.askyesno(tr("Проект"),tr("Заменить текущий текст и настройки?")):return
             self.mode.set(DISPLAY[candidate.mode])
-            candidate.max_x=float(self.vars["max_x"].get().replace(",","."))
-            candidate.max_y=float(self.vars["max_y"].get().replace(",","."))
+            candidate.max_x=float(self.vars["max_x"].get().replace(",",".")) if "max_x" in self.vars else self.s.max_x
+            candidate.max_y=float(self.vars["max_y"].get().replace(",",".")) if "max_y" in self.vars else self.s.max_y
             valid(candidate)
             self.s=candidate
             for key,v in self.vars.items():v.set(str(getattr(candidate,key)))
